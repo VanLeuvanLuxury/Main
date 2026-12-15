@@ -53,11 +53,11 @@ function musicTick(){
  musicStep++;musicNext+=stepDuration;}
  }catch(e){}
 }
-document.addEventListener('pointerdown',()=>{if(!mute)initAudio()},true);
+document.addEventListener('pointerdown',e=>{if(!mute&&e.target?.id!=='audioToggle')initAudio()},true);
 document.addEventListener('keydown',()=>{if(!mute)initAudio()},true);
 document.addEventListener('visibilitychange',()=>{if(audio&&document.hidden)audio.suspend().catch(()=>{});else if(audioUnlocked&&!mute)initAudio();});
 function pulse(b){if(!b)return;b.animate?.([{backgroundColor:'#ffffff60',boxShadow:'inset 0 0 24px 6px #fff,0 0 24px 5px #bf4cff',transform:'scale(.94)'},{backgroundColor:'transparent',boxShadow:'0 0 0 transparent',transform:'scale(1)'}],{duration:340,easing:'ease-out'});}
-document.addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;pulse(b);if(!mute)initAudio();sound('tap');if(b.classList.contains('hot')){try{navigator.vibrate?.(12)}catch(_){}}},true);
+document.addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;pulse(b);if(b.id!=='audioToggle'&&!mute)initAudio();if(b.id!=='audioToggle')sound('tap');if(b.classList.contains('hot')){try{navigator.vibrate?.(12)}catch(_){}}},true);
 const oldMenu=openPanel;openPanel=function(p,category){oldMenu(p,category);$('#panel').animate?.([{opacity:.3,transform:'scale(.97)'},{opacity:1,transform:'scale(1)'}],{duration:160});if(p==='Settings'){let el=document.createElement('button');el.className='btn blue';el.textContent=mute?'Sound: OFF':'Sound: ON';el.onclick=()=>{mute=!mute;el.textContent=mute?'Sound: OFF':'Sound: ON';if(!mute)sound()};$('#panel').append(el);let txt=$('#panel p');if(txt)txt.textContent='Live combat pauses while menus are open. Sound can be toggled below.';}if(p==='Store'){let p2=$('#panel .fine');if(p2)p2.textContent='Skins change the glow of your deployed troops. All transactions are simulated.';}};
 const oldHandler=$('#panel').onclick;$('#panel').onclick=function(e){let a=e.target.closest('button')?.dataset.act;if(!a)return;let before=[d.coins,d.gems,d.weapon,d.armor,d.level.join(),d.skin,d.pass,d.claimed,d.energy].join('|');oldHandler.call(this,e);if(a==='reset'){resetArena();return}if(a==='pause'){if(!started){started=true;running=true;beginWave()}return}if(a==='close'||a.startsWith('tab:'))return;let after=[d.coins,d.gems,d.weapon,d.armor,d.level.join(),d.skin,d.pass,d.claimed,d.energy].join('|');if(before!==after){sound('win');note(a.startsWith('buy:')?'ITEM ACQUIRED • DEMO ONLY':a==='claim'?'REWARD CLAIMED':'UPGRADE COMPLETE')}else{sound('error');note('Already owned or insufficient funds')}};
 let css=document.createElement('style');css.textContent='#toast{z-index:30;top:44%;padding:8px 10px;border-radius:9px;background:#10172de8;border:1px solid #dbb96b;box-shadow:0 0 20px #c88f5444;left:12%;right:12%;color:#fff0b4}#status{top:74.5%;left:15%;right:15%;padding:3px 5px;box-shadow:0 0 9px #4effd555}#bossbar{display:none}.hot.sel{box-shadow:inset 0 0 8px 2px #fff8,0 0 15px 3px #c15dff}.hot:active{background:#ffffff25}.btn:active{filter:brightness(1.5);transform:scale(.96)}#game{touch-action:manipulation}';document.head.append(css);
@@ -139,8 +139,8 @@ function rigFrame(src,k,phase,amp,fire=false){
 function getRig(k){
  if(rigs[k])return rigs[k];let src=getClean(k);if(!src)return null;
  if(k==='mutant'||k==='beast'){let legs=getClean('gorilla');if(legs){let old=src,ext=Math.round(src.height*.34),full=makeCanvas(src.width,src.height+ext),g=full.getContext('2d');g.imageSmoothingEnabled=false;g.filter=k==='mutant'?'hue-rotate(275deg) saturate(1.25)':'hue-rotate(75deg) saturate(1.3)';g.drawImage(legs,0,legs.height*.59,legs.width,legs.height*.41,full.width*.21,old.height*.73,full.width*.60,ext+old.height*.27);g.filter='none';g.drawImage(old,0,0);src=full;}}
- const frames=Array.from({length:12},(_,i)=>rigFrame(src,k,i*Math.PI*2/12,1)),idle=rigFrame(src,k,0,0),fire=rigFrame(src,k,0,0,true);
- return rigs[k]={frames,idle,fire,w:src.width,h:src.height,pad:12};
+ const frames=Array(12).fill(null),idle=rigFrame(src,k,0,0),fire=rigFrame(src,k,0,0,true);
+ return rigs[k]={frames,idle,fire,src,k,w:src.width,h:src.height,pad:12};
 }
 function drawUnit(u){
  let rig=getRig(u.key);if(!rig)return;let life=alive(u)?1:Math.max(0,u.dead/.62),depth=.78+.25*clamp((u.y-T)/(B-T),0,1),h=u.size*depth,w=h*rig.w/rig.h,blend=u.walkBlend||0,phase=u.gait||0,step=Math.sin(phase),bob=blend*Math.abs(Math.cos(phase))*h*.025,breath=(1-blend)*Math.sin(clock*3+u.phase)*.012,hit=u.hit>0?u.hit/.18:0,kick=u.recoil>0?u.recoil/.11:0,scale=h/rig.h,flip=(u.dirX||0)<-.42?-1:1;
@@ -149,7 +149,7 @@ function drawUnit(u){
  if(!u.enemy){let aura=d.skin==='Gold Warlord'?'#ffcf53':d.skin==='Cyber Dominion'?'#d16dff':d.skin==='Ghost Division'?'#a0e7ff':'#45ffd0';C.strokeStyle=aura;C.shadowBlur=8;C.shadowColor=aura;C.lineWidth=2;C.globalAlpha=life*.66;C.beginPath();C.ellipse(0,2,w*.43,Math.max(6,h*.055),0,0,Math.PI*2);C.stroke();C.shadowBlur=0;C.globalAlpha=life;}
  C.translate(-flip*kick*2+hit*3, -bob+(alive(u)?0:16*(1-life)));C.rotate(alive(u)?step*blend*.018+hit*.055: (1-life)*flip*1.20);C.scale(flip*(1+breath),1-breath);C.imageSmoothingEnabled=false;
  if(u.enemy&&u.key==='chimp')C.filter='hue-rotate(310deg) saturate(1.4)';if(hit>.45)C.filter='brightness(1.55) saturate(1.2)';
- let frame=kick>.36?rig.fire:blend>.15?rig.frames[Math.floor((phase%(Math.PI*2)+Math.PI*2)%(Math.PI*2)/(Math.PI*2)*12)]:rig.idle;
+ let fi=Math.floor((phase%(Math.PI*2)+Math.PI*2)%(Math.PI*2)/(Math.PI*2)*12);let frame=rig.idle;if(kick>.36)frame=rig.fire;else if(blend>.15){frame=rig.frames[fi]||(rig.frames[fi]=rigFrame(rig.src,rig.k,fi*Math.PI*2/12,1));}
  C.drawImage(frame,-w/2-rig.pad*scale,-h-rig.pad*scale,frame.width*scale,frame.height*scale);
  C.filter='none';C.restore();
  if(alive(u)){
